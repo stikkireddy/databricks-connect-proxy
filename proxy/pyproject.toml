@@ -1,0 +1,44 @@
+[build-system]
+requires      = ["setuptools", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["./src"]  # list of folders that contain the packages (["."] by default)
+include = ["*"]  # package names should match these glob patterns (["*"] by default)
+
+[tool.setuptools.package-data]
+"*" = ["*.yaml"]
+
+[project]
+name = "databricks-connect-proxy"
+version = "0.0.1"
+description = "A reverse proxy server which allows secure connectivity to a Databricks Connect Interface"
+readme = "README.md"
+authors = [{ name = "Sri Tikkireddy", email = "sri.tikkireddy@databricks.com" }]
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+]
+dependencies = [
+    "databricks-connect>=16.1.6",
+    "grpcio-tools==1.66.*",
+    "grpcio-channelz==1.66.*",
+    "grpcio-status==1.66.*",
+    "python-dotenv==1.1.*",
+    "protobuf==5.27.2",
+]
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+dev = [
+    "pytest"
+]
+
+[project.urls]
+Homepage = "https://github.com/stikkireddy/databricks-connect-proxy"
+
