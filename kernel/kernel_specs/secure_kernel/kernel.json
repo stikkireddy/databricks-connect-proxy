@@ -1,0 +1,14 @@
+{
+    "argv": [
+      "python", 
+      "-m", 
+      "src.secure_kernel",
+      "-f", 
+      "{connection_file}"
+    ],
+    "display_name": "Secure Kernel",
+    "language": "python",
+    "env": {
+      "PYTHONPATH": "<project root where your venv is>"
+    }
+  }

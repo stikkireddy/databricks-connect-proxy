@@ -4,6 +4,7 @@ import os
 from concurrent import futures
 from pathlib import Path
 from typing import List, Optional
+from databricks.sdk.core import Config
 import grpc
 import pyspark.sql.connect.proto.base_pb2_grpc as pb2_grpc
 from grpc_channelz.v1 import channelz
@@ -25,6 +26,26 @@ class LoggingInterceptor(grpc.ServerInterceptor):
         # Call the actual RPC method
         return continuation(handler_call_details)
 
+def make_proxy_session_metadata(context):
+    metadata = context.invocation_metadata()
+    
+    cluster_id = None
+    session_id = None
+    
+    for key, value in metadata:
+        if key == 'x-databricks-cluster-id':
+            cluster_id = value
+        elif key == 'x-databricks-session-id':
+            session_id = value
+
+    if not cluster_id and not session_id:
+        raise ValueError("Cluster ID or session ID is required")
+
+    if session_id:
+        return [('x-databricks-session-id', session_id)]
+    else:
+        return [('x-databricks-cluster-id', cluster_id)]
+
 
 class DatabricksConnectProxyServicer(pb2_grpc.SparkConnectServiceServicer):
     """A gRPC servicer that proxies requests to the Spark Connect server."""
@@ -34,101 +55,104 @@ class DatabricksConnectProxyServicer(pb2_grpc.SparkConnectServiceServicer):
 
     def ExecutePlan(self, request, context):
         try:
-            print(f"ExecutePlan request: {request}")
-            print(f"ExecutePlan context: {context.invocation_metadata()}")
-            metadata = [('x-databricks-cluster-id', '0709-132523-cnhxf2p6')]
+            metadata = make_proxy_session_metadata(context)
             for response in self.stub.ExecutePlan(request=request, metadata=metadata):
-                print(f"ExecutePlan response: {response}")
                 yield response
         except grpc.RpcError as e:
             context.abort(e.code(), e.details())
 
     def AnalyzePlan(self, request, context):
         try:
-            print(f"AnalyzePlan request: {request}")
-            metadata = [('x-databricks-cluster-id', '0709-132523-cnhxf2p6')]
+            metadata = make_proxy_session_metadata(context)
             response = self.stub.AnalyzePlan(request=request, metadata=metadata)
-            print(f"AnalyzePlan response: {response}")
             return response
         except grpc.RpcError as e:
             context.abort(e.code(), e.details())
 
     def Config(self, request, context):
         try:
-            print(f"Config request: {request}")
-            metadata = [('x-databricks-cluster-id', '0709-132523-cnhxf2p6')]
+            metadata = make_proxy_session_metadata(context)
             response = self.stub.Config(request=request, metadata=metadata)
-            print(f"Config response: {response}")
             return response
         except grpc.RpcError as e:
             context.abort(e.code(), e.details())
 
     def AddArtifacts(self, request, context):
         try:
-            print(f"AddArtifacts request: {request}")
-            metadata = [('x-databricks-cluster-id', '0709-132523-cnhxf2p6')]
+            metadata = make_proxy_session_metadata(context)
             response = self.stub.AddArtifacts(request=request, metadata=metadata)
-            print(f"AddArtifacts response: {response}")
             return response
         except grpc.RpcError as e:
             context.abort(e.code(), e.details())
 
     def ArtifactStatus(self, request, context):
         try:
-            print(f"ArtifactStatus request: {request}")
-            metadata = [('x-databricks-cluster-id', '0709-132523-cnhxf2p6')]
+            metadata = make_proxy_session_metadata(context)
             response = self.stub.ArtifactStatus(request=request, metadata=metadata)
-            print(f"ArtifactStatus response: {response}")
             return response
         except grpc.RpcError as e:
             context.abort(e.code(), e.details())
 
     def Interrupt(self, request, context):
         try:
-            print(f"Interrupt request: {request}")
-            metadata = [('x-databricks-cluster-id', '0709-132523-cnhxf2p6')]
+            metadata = make_proxy_session_metadata(context)
             response = self.stub.Interrupt(request=request, metadata=metadata)
-            print(f"Interrupt response: {response}")
             return response
         except grpc.RpcError as e:
             context.abort(e.code(), e.details())
 
     def ReattachExecute(self, request, context):
         try:
-            print(f"ReattachExecute request: {request}")
-            metadata = [('x-databricks-cluster-id', '0709-132523-cnhxf2p6')]
+            metadata = make_proxy_session_metadata(context)
             for response in self.stub.ReattachExecute(request=request, metadata=metadata):
-                print(f"ReattachExecute response: {response}")
                 yield response
         except grpc.RpcError as e:
             context.abort(e.code(), e.details())
 
     def ReleaseExecute(self, request, context):
         try:
-            print(f"ReleaseExecute request: {request}")
-            metadata = [('x-databricks-cluster-id', '0709-132523-cnhxf2p6')]
+            metadata = make_proxy_session_metadata(context)
             response = self.stub.ReleaseExecute(request=request, metadata=metadata)
-            print(f"ReleaseExecute response: {response}")
             return response
         except grpc.RpcError as e:
             context.abort(e.code(), e.details())
 
-@dataclass
-class DatabricksBackendConfig:
-    host: str
-    token: str
-    cluster_id: Optional[str] = None
+    def ReleaseSession(self, request, context):
+        try:
+            metadata = make_proxy_session_metadata(context)
+            response = self.stub.ReleaseSession(request=request, metadata=metadata)
+            return response
+        except grpc.RpcError as e:
+            context.abort(e.code(), e.details())
+
+    def FetchErrorDetails(self, request, context):
+        try:
+            metadata = make_proxy_session_metadata(context)
+            response = self.stub.FetchErrorDetails(request=request, metadata=metadata)
+            return response
+        except grpc.RpcError as e:
+            context.abort(e.code(), e.details())
+
+
+def get_all_methods(servicer_class: type):
+    """Get all methods of SparkConnectServiceServicer class"""
+    import inspect
+    # Get all methods from the class
+    methods = []
+    for name, method in inspect.getmembers(servicer_class, predicate=inspect.isfunction):
+        # Skip private methods
+        if not name.startswith('_'):
+            methods.append(name)
+    
+    return sorted(methods)
+    
 
 def serve(
-        version: bool,
         spark_connect_server_url: str,
         port: int,
         wait: bool,
-        databricks_backend_config: DatabricksBackendConfig = None,
+        databricks_backend_config: Config = None,
         tls: Optional[List[str]] = None,
-        enable_auth: bool = False,
-        jwt_audience: Optional[str] = None,
-        secret_key: Optional[str] = None,
         grpc_max_message_size: int = DEFAULT_GRPC_MAX_MESSAGE_SIZE,
 ):
     """Start the Spark Connect Proxy server."""
@@ -142,10 +166,9 @@ def serve(
     logger.info(msg=f"Proxying Spark Connect server at: {spark_connect_server_url}")
 
     from databricks.connect.auth import DatabricksChannelBuilder
-    from databricks.sdk.core import Config
     channel_builder = DatabricksChannelBuilder(
-        config=Config( ),
-            user_agent="spark-connect-proxy")
+        config=databricks_backend_config,
+        user_agent="databricks-connect-proxy")
     stub = pb2_grpc.SparkConnectServiceStub(channel=channel_builder.toChannel())
 
     interceptors = [LoggingInterceptor(), BasicMetadataInterceptor()]
@@ -199,9 +222,15 @@ def serve(
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "15000"))
+    config = Config(
+            host="<host here>",
+            token="<token here>",
+            # cluster_id="<cluster id here>" # none for no serverless
+        )
     serve(
         version=False,
         spark_connect_server_url="0.0.0.0",
         port=port,
+        databricks_backend_config=config,
         wait=True,
     )
